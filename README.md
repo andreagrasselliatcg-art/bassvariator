@@ -19,6 +19,8 @@ Lo stesso **numero di variazione** produce lo stesso giro nel device Ableton e n
 
 *Le immagini di Ableton e Logic sono ricostruzioni indicative: colori e caratteri seguono il tema della DAW.*
 
+**Installer per Mac:** scarica [`BassVariator-1.0.pkg`](https://github.com/andreagrasselliatcg-art/bassvariator/releases/tag/v1.0) dalla Release v1.0 e fai doppio clic. Installa il device nella User Library di Ableton e mette lo script per Logic, lo strumento web e la guida in *Musica > Bass Variator*. L'installer non è firmato con un certificato Apple: se macOS lo blocca, vai in *Impostazioni di Sistema > Privacy e sicurezza* e premi **Apri comunque**.
+
 **Download:** scarica il pacchetto completo [`BassVariator_v1.zip`](https://github.com/andreagrasselliatcg-art/bassvariator/raw/main/release/BassVariator_v1.zip). In alternativa trovi i file pronti, sciolti, nella cartella `dist/`.
 
 ## Stili
