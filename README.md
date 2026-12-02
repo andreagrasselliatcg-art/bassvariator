@@ -19,7 +19,7 @@ Lo stesso **numero di variazione** produce lo stesso giro nel device Ableton e n
 
 *Le immagini di Ableton e Logic sono ricostruzioni indicative: colori e caratteri seguono il tema della DAW.*
 
-**Download:** scarica il repository come ZIP (*Code > Download ZIP*); i file pronti sono in `dist/`.
+**Download:** scarica il pacchetto completo [`BassVariator_v1.zip`](https://github.com/andreagrasselliatcg-art/bassvariator/raw/main/release/BassVariator_v1.zip). In alternativa trovi i file pronti, sciolti, nella cartella `dist/`.
 
 ## Stili
 
