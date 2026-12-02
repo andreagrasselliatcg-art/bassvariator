@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bass Variator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday studio tool, asciutto
+   IDEA il piano roll di una DAW: originale in grigio, giro nuovo in colore sopra
+   PICTURE piano roll grande, vivo, si ridisegna a ogni controllo
+   COLOUR bianco/nero pieno, magenta elettrico per le note nuove, grigio per l'originale
+   TYPE Space Grotesk + Inter
+   LAYOUT titolo sottile, piano roll a tutta larghezza, controlli in griglia sotto; su telefono impilati */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101012);--ink:light-dark(#111114,#f1f1f3);--mute:light-dark(#6b6b74,#9a9aa3);--panel:light-dark(#f3f3f5,#1b1b1f);--line:light-dark(#dcdce2,#2c2c33);--acc:#e3245c;--orig:light-dark(#b9b9c2,#4a4a55)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;max-width:1240px;margin:auto}
+.top p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:12px 16px;cursor:pointer;color:var(--mute);background:var(--panel)}
+.drop.on{border-color:var(--acc);color:var(--ink)}
+.wrap{max-width:1240px;margin:auto}
+.fig{position:relative;height:clamp(240px,42vh,420px);background:var(--panel);border-radius:12px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:10px 0 0}
+.legend b{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px 16px;margin-top:20px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+select,input[type=number]{width:100%;font:16px Inter,system-ui,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;align-items:center}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#st{color:var(--mute);font-size:14px;margin-left:auto}
+.help{color:var(--mute);font-size:14px;max-width:80ch}
+@media(max-width:600px){#st{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<header class="band"><div class="top">
+  <div><h1>Bass Variator</h1><p>Carica il MIDI del basso, scegli tonalità e stile, ascolta e scarica il giro nuovo. Funziona con qualsiasi DAW e versione.</p></div>
+  <label class="drop" id="drop" for="file">Trascina qui un file .mid o clicca per sceglierlo<input id="file" type="file" accept=".mid,.midi" hidden></label>
+</div></header>
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="fig"><canvas id="roll"></canvas></div>
+  <div class="legend"><span><b style="background:var(--orig)"></b>Originale</span><span><b style="background:var(--acc)"></b>Variazione</span><span id="info">Esempio caricato: giro in La minore (sostituiscilo con il tuo MIDI)</span></div>
+  <div class="ctl">
+    <div><label for="trk">Traccia del file</label><select id="trk"></select></div>
+    <div><label for="root">Tonica</label><select id="root"></select></div>
+    <div><label for="scale">Scala</label><select id="scale"></select></div>
+    <div><label for="style">Stile</label><select id="style"></select></div>
+    <div><label for="amount">Quantità <span id="amv">50%</span></label><input id="amount" type="range" min="0" max="100" value="50"></div>
+    <div><label for="seed">Variazione n.</label><input id="seed" type="number" min="1" max="9999" value="1"></div>
+    <div><label for="grid">Suddivisione</label><select id="grid"></select></div>
+    <div><label for="oct">Ottava</label><select id="oct"><option value="-1">-1</option><option value="0" selected>0</option><option value="1">+1</option></select></div>
+  </div>
+  <div class="row">
+    <button class="main" id="next">Nuova variazione</button>
+    <button id="detect">Rileva tonalità</button>
+    <button id="playO">Ascolta originale</button>
+    <button id="playV">Ascolta variazione</button>
+    <button id="dl">Scarica MIDI</button>
+    <span id="st"></span>
+  </div>
+  <p class="help">In Logic: seleziona la region, File &gt; Esporta &gt; Selezione come file MIDI, poi trascina qui il file e riporta il MIDI scaricato nella traccia. In Ableton: trascina la clip dalla sessione sul Desktop per avere il .mid, poi riporta nel Set il file scaricato. Stesso numero di variazione = stesso giro, anche nel device Max for Live.</p>
+</div></main>
+<script>
+// ============================================================
+//  BASS VARIATOR - motore comune (ES5, compatibile Max js / browser / Logic)
+//  Genera giri di basso alternativi restando nella tonalita' scelta.
+// ============================================================
+var BV = {};
+
+BV.NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+BV.SCALES = [
+    { name: "Maggiore", iv: [0, 2, 4, 5, 7, 9, 11] },
+    { name: "Minore naturale", iv: [0, 2, 3, 5, 7, 8, 10] },
+    { name: "Dorica", iv: [0, 2, 3, 5, 7, 9, 10] },
+    { name: "Frigia", iv: [0, 1, 3, 5, 7, 8, 10] },
+    { name: "Lidia", iv: [0, 2, 4, 6, 7, 9, 11] },
+    { name: "Misolidia", iv: [0, 2, 4, 5, 7, 9, 10] },
+    { name: "Locria", iv: [0, 1, 3, 5, 6, 8, 10] },
+    { name: "Minore armonica", iv: [0, 2, 3, 5, 7, 8, 11] },
+    { name: "Minore melodica", iv: [0, 2, 3, 5, 7, 9, 11] },
+    { name: "Pentatonica magg.", iv: [0, 2, 4, 7, 9] },
+    { name: "Pentatonica min.", iv: [0, 3, 5, 7, 10] },
+    { name: "Blues", iv: [0, 3, 5, 6, 7, 10] }
+];
+
+// id interni degli stili (l'ordine e' quello dei menu)
+BV.STYLES = ["mix", "alt", "octave", "arp", "walking", "sync", "fill", "simplify", "snap"];
+BV.STYLE_NAMES = ["Misto", "Note alternative", "Ottave", "Arpeggio", "Walking", "Sincopato + ghost",
+    "Fill a fine frase", "Semplifica", "Solo in scala"];
+
+BV.GRIDS = [0.5, 0.25]; // 1/8, 1/16 (in beat = semiminime)
+BV.GRID_NAMES = ["1/8", "1/16"];
+
+// ---------- RNG deterministico (stesso seed = stesso giro) ----------
+BV.rng = function (seed) {
+    var a = (seed * 2654435761) >>> 0;
+    return function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        var t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+};
+if (!Math.imul) {
+    Math.imul = function (a, b) {
+        var ah = (a >>> 16) & 0xffff, al = a & 0xffff, bh = (b >>> 16) & 0xffff, bl = b & 0xffff;
+        return ((al * bl) + (((ah * bl + al * bh) << 16) >>> 0) | 0);
+    };
+}
+
+// ---------- Teoria ----------
+BV.Key = function (root, iv) {
+    this.root = ((root % 12) + 12) % 12;
+    this.iv = iv;
+    this.pcs = [];
+    for (var i = 0; i < 12; i++) this.pcs.push(false);
+    for (var j = 0; j < iv.length; j++) this.pcs[(this.root + iv[j]) % 12] = true;
+};
+BV.Key.prototype.inScale = function (p) { return this.pcs[((p % 12) + 12) % 12]; };
+// nota della scala piu' vicina (a parita' preferisce la nota sotto)
+BV.Key.prototype.snap = function (p) {
+    if (this.inScale(p)) return p;
+    for (var d = 1; d < 7; d++) {
+        if (this.inScale(p - d)) return p - d;
+        if (this.inScale(p + d)) return p + d;
+    }
+    return p;
+};
+// sposta di n gradi della scala (n positivo = su)
+BV.Key.prototype.step = function (p, n) {
+    var q = this.snap(p);
+    var dir = n > 0 ? 1 : -1, k = Math.abs(n);
+    while (k > 0) {
+        q += dir;
+        if (this.inScale(q)) k--;
+    }
+    return q;
+};
+// accordo diatonico costruito sulla nota: [fondamentale, terza, quinta, ottava]
+BV.Key.prototype.chord = function (p) {
+    var r = this.snap(p), third, fifth;
+    if (this.inScale(r + 4) && !this.inScale(r + 3)) third = r + 4;
+    else if (this.inScale(r + 3)) third = r + 3;
+    else if (this.inScale(r + 4)) third = r + 4;
+    else third = this.step(r, 1);
+    if (this.inScale(r + 7)) fifth = r + 7;
+    else if (this.inScale(r + 6)) fifth = r + 6;
+    else if (this.inScale(r + 8)) fifth = r + 8;
+    else fifth = this.step(r, 2);
+    return [r, third, fifth, r + 12];
+};
+
+// ---------- Riconoscimento tonalita' (Krumhansl-Schmuckler) ----------
+BV.detectKey = function (notes) {
+    var MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+    var MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    var h = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], i, n = 0;
+    for (i = 0; i < notes.length; i++) { h[notes[i].pitch % 12] += Math.max(0.1, notes[i].dur); n++; }
+    if (n === 0) return { root: 0, scale: 0, score: 0 };
+    function corr(a, b) {
+        var ma = 0, mb = 0, k, num = 0, da = 0, db = 0;
+        for (k = 0; k < 12; k++) { ma += a[k]; mb += b[k]; }
+        ma /= 12; mb /= 12;
+        for (k = 0; k < 12; k++) { num += (a[k] - ma) * (b[k] - mb); da += (a[k] - ma) * (a[k] - ma); db += (b[k] - mb) * (b[k] - mb); }
+        return da && db ? num / Math.sqrt(da * db) : 0;
+    }
+    var best = { root: 0, scale: 0, score: -9 };
+    for (var r = 0; r < 12; r++) {
+        var rot = [];
+        for (i = 0; i < 12; i++) rot.push(h[(i + r) % 12]);
+        var cM = corr(rot, MAJ), cm = corr(rot, MIN);
+        if (cM > best.score) best = { root: r, scale: 0, score: cM };
+        if (cm > best.score) best = { root: r, scale: 1, score: cm };
+    }
+    return best;
+};
+
+// ---------- Utility ----------
+BV.clone = function (n) { return { pitch: n.pitch, start: n.start, dur: n.dur, vel: n.vel }; };
+BV.sortNotes = function (arr) { arr.sort(function (a, b) { return a.start - b.start || a.pitch - b.pitch; }); return arr; };
+BV.isDownbeat = function (t, bar) { var m = t % bar; return m < 0.01 || bar - m < 0.01; };
+
+// ============================================================
+//  GENERATORE
+//  notes: [{pitch, start, dur, vel}] (start/dur in beat)
+//  o: {root, scale (indice), style (indice o id), amount 0..1, seed, grid (beat),
+//      length (beat), barLen (beat, default 4), octave (-2..2), keepOriginal (0..1)}
+// ============================================================
+BV.generate = function (notesIn, o) {
+    var key = new BV.Key(o.root, BV.SCALES[o.scale || 0].iv);
+    var style = typeof o.style === "number" ? BV.STYLES[o.style] : (o.style || "mix");
+    var amount = o.amount === undefined ? 0.5 : o.amount;
+    var grid = o.grid || 0.25;
+    var bar = o.barLen || 4;
+    var rnd = BV.rng((o.seed || 1) * 7919 + 13);
+    var i, notes = [];
+    for (i = 0; i < notesIn.length; i++) {
+        var c = BV.clone(notesIn[i]);
+        c.pitch = key.snap(c.pitch) + 12 * (o.octave || 0);
+        notes.push(c);
+    }
+    BV.sortNotes(notes);
+    if (!notes.length) return [];
+    var len = o.length || 0;
+    for (i = 0; i < notes.length; i++) len = Math.max(len, notes[i].start + notes[i].dur);
+    len = Math.ceil(len / bar - 0.001) * bar;
+
+    // registro: si resta nella zona del basso originale
+    var lo = 127, hi = 0;
+    for (i = 0; i < notes.length; i++) { lo = Math.min(lo, notes[i].pitch); hi = Math.max(hi, notes[i].pitch); }
+    lo = Math.max(lo - 5, 12); hi = Math.max(hi + 12, lo + 19);
+    function fold(p) {
+        while (p > hi) p -= 12;
+        while (p < lo) p += 12;
+        return p;
+    }
+    function nextOf(k) {
+        if (k + 1 < notes.length) return notes[k + 1];
+        var f = BV.clone(notes[0]); f.start += len; return f; // giro in loop
+    }
+    function mk(p, s, d, v) { return { pitch: fold(p), start: s, dur: d, vel: Math.max(1, Math.min(127, Math.round(v))) }; }
+
+    // --- trasformazioni per singola nota ---
+    var T = {};
+    T.keep = function (n) { return [BV.clone(n)]; };
+    T.alt = function (n, nx, r) {
+        var strength = BV.isDownbeat(n.start, bar) ? 0.35 : 1; // il primo tempo tiene la fondamentale
+        if (r() > amount * strength) return [BV.clone(n)];
+        var ch = key.chord(n.pitch);
+        var opts = [ch[1], ch[2], n.pitch + 12, n.pitch - 12, key.step(n.pitch, 1), key.step(n.pitch, -1)];
+        return [mk(opts[Math.floor(r() * opts.length)], n.start, n.dur, n.vel)];
+    };
+    T.octave = function (n, nx, r) {
+        if (r() > amount) return [BV.clone(n)];
+        var g = Math.max(grid, 0.25), out = [], k = 0, t;
+        var gap = Math.min(n.dur, nx.start - n.start);
+        if (gap < g * 1.5) return [mk(n.pitch + (r() < 0.5 ? 12 : -12), n.start, n.dur, n.vel)];
+        var up = n.pitch + 12 <= hi;
+        for (t = n.start; t < n.start + gap - 0.001; t += g, k++)
+            out.push(mk(k % 2 ? n.pitch + (up ? 12 : -12) : n.pitch, t, g * 0.85, k % 2 ? n.vel * 0.85 : n.vel));
+        return out;
+    };
+    T.arp = function (n, nx, r) {
+        if (r() > amount) return [BV.clone(n)];
+        var g = grid, gap = Math.min(Math.max(n.dur, g), nx.start - n.start);
+        if (gap < g * 1.5) return [BV.clone(n)];
+        var ch = key.chord(n.pitch), pats = [[0, 1, 2, 3], [0, 2, 3, 2], [0, 2, 1, 2], [0, 3, 2, 1], [0, 0, 2, 3]];
+        var pat = pats[Math.floor(r() * pats.length)], out = [], k = 0, t;
+        for (t = n.start; t < n.start + gap - 0.001; t += g, k++)
+            out.push(mk(ch[pat[k % 4]], t, g * 0.9, k ? n.vel * 0.9 : n.vel));
+        return out;
+    };
+    T.walking = function (n, nx, r) {
+        var gap = nx.start - n.start;
+        if (gap < 0.99 || r() > amount) return [BV.clone(n)];
+        var slots = Math.floor(gap + 0.001), out = [], target = key.snap(nx.pitch);
+        var dirUp = target >= n.pitch;
+        var approach = key.step(target, dirUp ? -1 : 1);
+        if (slots === 1) { // solo nota di avvicinamento nell'ultimo ottavo
+            out.push(mk(n.pitch, n.start, gap - 0.5, n.vel));
+            out.push(mk(approach, n.start + gap - 0.5, 0.45, n.vel * 0.9));
+            return out;
+        }
+        // passi diatonici verso la nota successiva, a semiminime
+        var startDeg = 0, tmp = n.pitch, totalSteps = 0, guard = 0;
+        while (tmp !== key.snap(approach) && guard++ < 24) { tmp = key.step(tmp, dirUp ? 1 : -1); totalSteps++; }
+        for (var s = 0; s < slots; s++) {
+            var p;
+            if (s === 0) p = n.pitch;
+            else if (s === slots - 1) p = approach;
+            else {
+                var frac = s / (slots - 1);
+                p = key.step(n.pitch, (dirUp ? 1 : -1) * Math.round(frac * totalSteps));
+                if (totalSteps === 0) p = key.chord(n.pitch)[1 + (s % 2)];
+            }
+            out.push(mk(p, n.start + s, 0.9, s === 0 ? n.vel : n.vel * 0.88));
+        }
+        return out;
+    };
+    T.sync = function (n, nx, r) {
+        var out = [], c = BV.clone(n), gap = nx.start - n.start;
+        // anticipo di una semicroma (non sul primo tempo)
+        if (!BV.isDownbeat(n.start, bar) && r() < amount * 0.5 && n.start >= 0.25) { c.start -= 0.25; c.dur += 0.25; gap += 0.25; }
+        if (gap >= 1 && r() < amount) {
+            c.dur = Math.min(c.dur, 0.5);
+            out.push(c);
+            out.push(mk(c.pitch, c.start + 0.75, 0.2, n.vel * 0.45)); // ghost note
+            if (gap >= 1.5 && r() < amount) out.push(mk(r() < 0.5 ? c.pitch + 12 : c.pitch, c.start + 1.25, 0.2, n.vel * 0.6));
+        } else out.push(c);
+        return out;
+    };
+
+    var out = [], k, list;
+    if (style === "snap") {
+        for (k = 0; k < notes.length; k++) out.push(BV.clone(notes[k]));
+    } else if (style === "simplify") {
+        var kept = [];
+        for (k = 0; k < notes.length; k++) {
+            var onBeat = Math.abs(notes[k].start - Math.round(notes[k].start)) < 0.02;
+            if (k === 0 || onBeat || rnd() > amount) kept.push(BV.clone(notes[k]));
+        }
+        for (k = 0; k < kept.length; k++) {
+            var ns = k + 1 < kept.length ? kept[k + 1].start : len;
+            kept[k].dur = Math.max(kept[k].dur, (ns - kept[k].start) * 0.92);
+        }
+        out = kept;
+    } else if (style === "fill") {
+        out = notes.map(BV.clone);
+    } else {
+        var pool = ["alt", "octave", "arp", "walking", "sync", "keep"];
+        var barStyle = {};
+        for (k = 0; k < notes.length; k++) {
+            var st = style;
+            if (style === "mix") {
+                var b = Math.floor(notes[k].start / bar);
+                if (barStyle[b] === undefined) {
+                    var br = BV.rng((o.seed || 1) * 131 + b * 977);
+                    barStyle[b] = br() < amount ? pool[Math.floor(br() * (pool.length - 1))] : "keep";
+                }
+                st = barStyle[b];
+            }
+            list = T[st](notes[k], nextOf(k), rnd);
+            for (i = 0; i < list.length; i++) out.push(list[i]);
+        }
+    }
+
+    // fill a fine frase (ogni 4 battute; anche nel Misto, con probabilita')
+    if (style === "fill" || (style === "mix" && amount > 0.25)) {
+        var phrase = bar * 4;
+        if (len < phrase) phrase = len;
+        for (var pe = phrase; pe <= len + 0.001; pe += phrase) {
+            if (style === "mix" && rnd() > amount * 0.8) continue;
+            var w = (style === "fill" && amount > 0.6) ? 2 : 1, w0 = pe - w, before = null, after = null;
+            var kept2 = [];
+            for (i = 0; i < out.length; i++) {
+                var nn = out[i];
+                if (nn.start >= w0 - 0.001 && nn.start < pe - 0.001) continue;
+                if (nn.start < w0 && nn.start + nn.dur > w0) nn.dur = w0 - nn.start;
+                kept2.push(nn);
+            }
+            for (i = 0; i < kept2.length; i++) {
+                if (kept2[i].start < w0) before = kept2[i];
+                else if (!after && kept2[i].start >= pe - 0.001) after = kept2[i];
+            }
+            if (!before) before = notes[0];
+            var tgt = after ? after.pitch : notes[0].pitch;
+            var steps = Math.round(w / 0.25), up = rnd() < 0.5, base = before.pitch;
+            if (Math.abs(tgt - base) > 2) up = tgt > base;
+            var startP = key.step(tgt, up ? -steps : steps);
+            if (Math.abs(startP - base) > 14) startP = base;
+            for (i = 0; i < steps; i++) {
+                var fp = i === steps - 1 ? key.step(tgt, up ? -1 : 1) : key.step(startP, up ? i : -i);
+                if (i % 4 === 2 && rnd() < 0.3) fp = before.pitch; // piccola variazione ritmica
+                kept2.push(mk(fp, w0 + i * 0.25, 0.22, (i % 2 ? 0.75 : 0.95) * before.vel));
+            }
+            out = kept2;
+        }
+    }
+
+    // pulizia: monofonico, dentro la lunghezza, niente sovrapposizioni
+    BV.sortNotes(out);
+    var clean = [];
+    for (i = 0; i < out.length; i++) {
+        var x = out[i];
+        if (x.start < 0) x.start = 0;
+        if (x.start >= len - 0.001) continue;
+        if (x.start + x.dur > len) x.dur = len - x.start;
+        var prev = clean[clean.length - 1];
+        if (prev && Math.abs(prev.start - x.start) < 0.01) { if (x.vel > prev.vel) clean[clean.length - 1] = x; continue; }
+        if (prev && prev.start + prev.dur > x.start) prev.dur = Math.max(0.05, x.start - prev.start - 0.01);
+        x.pitch = Math.max(0, Math.min(127, x.pitch));
+        x.start = Math.round(x.start * 10000) / 10000;
+        x.dur = Math.round(x.dur * 10000) / 10000;
+        clean.push(x);
+    }
+    return clean;
+};
+
+{
+const $=id=>document.getElementById(id);
+const opt=(el,arr,sel)=>{el.innerHTML=arr.map((t,i)=>`<option value="${i}"${i===sel?' selected':''}>${String(t).replace(/[&<>"']/g,'')}</option>`).join('');};
+opt($('root'),BV.NOTE_NAMES,9);opt($('scale'),BV.SCALES.map(s=>s.name),1);opt($('style'),BV.STYLE_NAMES,0);opt($('grid'),BV.GRID_NAMES,1);
+let file={ppq:480,tempo:500000,num:4,den:4,tracks:[],name:'bass'};let src=[],out=[];
+
+// ---------- lettura MIDI ----------
+function parseMidi(buf){
+  const d=new DataView(buf);let p=0;const str=n=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(d.getUint8(p+i));p+=n;return s;};
+  if(str(4)!=='MThd')throw new Error('Non e\' un file MIDI');
+  const hl=d.getUint32(p);p+=4;const ntr=d.getUint16(p+2),div=d.getUint16(p+4);p+=hl;
+  const res={ppq:div&0x8000?480:div,tempo:500000,num:4,den:4,tracks:[]};let tempoSet=false;
+  for(let t=0;t<ntr&&p<d.byteLength;t++){
+    const id=str(4),len=d.getUint32(p);p+=4;const end=p+len;if(id!=='MTrk'){p=end;continue;}
+    let tick=0,rs=0,name='Traccia '+(t+1);const open={},notes=[];
+    const vlq=()=>{let v=0,b;do{b=d.getUint8(p++);v=(v<<7)|(b&127);}while(b&128);return v;};
+    while(p<end){
+      tick+=vlq();let st=d.getUint8(p);
+      if(st<0x80)st=rs;else{p++;if(st<0xF0)rs=st;}
+      if(st===0xFF){const ty=d.getUint8(p++),l=vlq();
+        if(ty===0x51&&!tempoSet){res.tempo=(d.getUint8(p)<<16)|(d.getUint8(p+1)<<8)|d.getUint8(p+2);tempoSet=true;}
+        if(ty===0x58){res.num=d.getUint8(p);res.den=Math.pow(2,d.getUint8(p+1));}
+        if(ty===0x03){let s='';for(let i=0;i<l;i++)s+=String.fromCharCode(d.getUint8(p+i));if(s.trim())name=s.trim();}
+        p+=l;continue;}
+      if(st===0xF0||st===0xF7){p+=vlq();continue;}
+      const ty=st&0xF0,ch=st&15;const a=d.getUint8(p++);const b=(ty===0xC0||ty===0xD0)?0:d.getUint8(p++);
+      const k=ch*128+a;
+      if(ty===0x90&&b>0){(open[k]=open[k]||[]).push({tick,vel:b});}
+      else if(ty===0x80||(ty===0x90&&b===0)){const o=open[k]&&open[k].shift();if(o)notes.push({pitch:a,start:o.tick,dur:tick-o.tick,vel:o.vel});}
+    }
+    p=end;
+    if(notes.length)res.tracks.push({name,notes:notes.map(n=>({pitch:n.pitch,start:n.start/res.ppq,dur:Math.max(n.dur,1)/res.ppq,vel:n.vel}))});
+  }
+  if(!res.tracks.length)throw new Error('Nessuna nota trovata nel file');
+  return res;
+}
+// ---------- scrittura MIDI (formato 0, 480 ppq) ----------
+function writeMidi(notes){
+  const ppq=480,ev=[];
+  notes.forEach(n=>{const s=Math.round(n.start*ppq),e=Math.max(s+1,Math.round((n.start+n.dur)*ppq));ev.push([s,1,0x90,n.pitch,n.vel],[e,0,0x80,n.pitch,0]);});
+  ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const tr=[];const vlq=v=>{const b=[v&127];while(v>>=7)b.unshift((v&127)|128);tr.push(...b);};
+  const nm=Array.from('Bass Variator '+$('seed').value).map(c=>c.charCodeAt(0)&127);
+  vlq(0);tr.push(0xFF,0x03,nm.length,...nm);
+  vlq(0);tr.push(0xFF,0x51,3,(file.tempo>>16)&255,(file.tempo>>8)&255,file.tempo&255);
+  vlq(0);tr.push(0xFF,0x58,4,file.num,Math.round(Math.log2(file.den)),24,8);
+  let last=0;ev.forEach(e=>{vlq(e[0]-last);last=e[0];tr.push(e[2],e[3],e[4]);});
+  vlq(0);tr.push(0xFF,0x2F,0);
+  const h=[0x4D,0x54,0x68,0x64,0,0,0,6,0,0,0,1,ppq>>8,ppq&255,0x4D,0x54,0x72,0x6B,(tr.length>>>24)&255,(tr.length>>16)&255,(tr.length>>8)&255,tr.length&255];
+  return new Uint8Array([...h,...tr]);
+}
+// ---------- generazione ----------
+const barLen=()=>file.num*4/file.den;
+function opts(){return{root:+$('root').value,scale:+$('scale').value,style:+$('style').value,amount:$('amount').value/100,seed:+$('seed').value||1,grid:BV.GRIDS[+$('grid').value],octave:+$('oct').value,barLen:barLen()};}
+function regen(){out=src.length?BV.generate(src,opts()):[];$('amv').textContent=$('amount').value+'%';
+  const k=BV.NOTE_NAMES[+$('root').value]+' '+BV.SCALES[+$('scale').value].name;
+  $('st').textContent=`${BV.STYLE_NAMES[+$('style').value]} in ${k}: ${src.length} note originali, ${out.length} nella variazione`;draw();}
+function loadTrack(i){src=file.tracks[i].notes.slice();const d=BV.detectKey(src);$('root').value=d.root;$('scale').value=d.scale;regen();}
+function detect(){const d=BV.detectKey(src);$('root').value=d.root;$('scale').value=d.scale;regen();
+  $('st').textContent='Tonalità stimata: '+BV.NOTE_NAMES[d.root]+' '+BV.SCALES[d.scale].name+' (controlla: potrebbe essere la relativa)';}
+// ---------- piano roll ----------
+const cv=$('roll');
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1;cv.width=W*r;cv.height=H*r;const c=cv.getContext('2d');c.scale(r,r);
+  const cs=getComputedStyle(document.body),col=v=>cs.getPropertyValue(v).trim();
+  const ink=getComputedStyle($('info')).color,acc='#e3245c';
+  const all=src.concat(out);if(!all.length)return;
+  let lo=Math.min(...all.map(n=>n.pitch))-2,hi=Math.max(...all.map(n=>n.pitch))+2;
+  const bl=barLen();let len=Math.max(...all.map(n=>n.start+n.dur));len=Math.ceil(len/bl-0.001)*bl;
+  const L=44,T=10,B=22,x=b=>L+b/len*(W-L-8),y=p=>T+(hi-p)/(hi-lo+1)*(H-T-B),rh=(H-T-B)/(hi-lo+1);
+  const key=new BV.Key(+$('root').value,BV.SCALES[+$('scale').value].iv);
+  c.font='12px Inter,sans-serif';c.textBaseline='middle';
+  for(let p=lo;p<=hi;p++){if(key.inScale(p)){c.fillStyle=ink;c.globalAlpha=.05;c.fillRect(L,y(p),W-L,rh);c.globalAlpha=1;}
+    if(p%12===key.root||(rh>11&&key.inScale(p))){c.fillStyle=ink;c.globalAlpha=p%12===key.root?.9:.45;c.fillText(BV.NOTE_NAMES[p%12]+(Math.floor(p/12)-2),4,y(p)+rh/2);c.globalAlpha=1;}}
+  for(let b=0;b<=len;b++){c.strokeStyle=ink;c.globalAlpha=b%bl===0?.35:.08;c.beginPath();c.moveTo(x(b)+.5,T);c.lineTo(x(b)+.5,H-B);c.stroke();
+    if(b%bl===0&&b<len&&(W>520||b%(bl*2)===0)){c.globalAlpha=.6;c.fillStyle=ink;c.fillText(String(b/bl+1),x(b)+4,H-B/2);} }
+  c.globalAlpha=1;
+  src.forEach(n=>{c.strokeStyle=ink;c.globalAlpha=.35;c.lineWidth=1.5;c.strokeRect(x(n.start)+1,y(n.pitch)+1,Math.max(3,x(n.start+n.dur)-x(n.start)-2),rh-2);});
+  c.globalAlpha=1;out.forEach(n=>{c.fillStyle=acc;c.globalAlpha=.35+.65*n.vel/127;c.fillRect(x(n.start)+1,y(n.pitch)+2,Math.max(3,x(n.start+n.dur)-x(n.start)-2),Math.max(2,rh-4));});
+  c.globalAlpha=1;
+  if(playHead!==null){c.fillStyle=acc;c.fillRect(x(playHead),T,2,H-T-B);}
+}
+const ro=new ResizeObserver(draw);ro.observe(cv);
+// ---------- ascolto ----------
+let ac=null,playing=null,playHead=null,raf=0;
+function stop(){if(playing){playing.forEach(o=>{try{o.stop();}catch(e){}});playing=null;}playHead=null;cancelAnimationFrame(raf);$('playO').textContent='Ascolta originale';$('playV').textContent='Ascolta variazione';draw();}
+function play(notes,btn){
+  const was=btn.textContent==='Stop';stop();if(was||!notes.length)return;
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  const spb=file.tempo/1e6,bl=barLen();let len=Math.max(...src.concat(out).map(n=>n.start+n.dur));len=Math.ceil(len/bl-0.001)*bl;
+  const t0=ac.currentTime+.08,loops=4;playing=[];
+  const master=ac.createGain();master.gain.value=.5;master.connect(ac.destination);
+  for(let l=0;l<loops;l++)notes.forEach(n=>{const s=t0+(n.start+l*len)*spb,e=s+Math.max(.05,n.dur*spb);
+    const o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.value=440*Math.pow(2,(n.pitch-69)/12);
+    f.type='lowpass';f.frequency.setValueAtTime(1400,s);f.frequency.exponentialRampToValueAtTime(260,e);f.Q.value=4;
+    const v=n.vel/127*.6;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.008);g.gain.setTargetAtTime(v*.6,s+.02,.15);g.gain.setTargetAtTime(0,e,.03);
+    o.connect(f).connect(g).connect(master);o.start(s);o.stop(e+.3);playing.push(o);});
+  btn.textContent='Stop';
+  const tick=()=>{if(!playing)return;const b=(ac.currentTime-t0)/spb;if(b>len*loops){stop();return;}playHead=b<0?0:b%len;draw();raf=requestAnimationFrame(tick);};tick();
+}
+// ---------- eventi ----------
+function loadBuf(buf,fname){
+  try{file=parseMidi(buf);file.name=fname.replace(/\.midi?$/i,'');
+    opt($('trk'),file.tracks.map(t=>`${t.name} (${t.notes.length} note)`),0);
+    let best=0;file.tracks.forEach((t,i)=>{const avg=t.notes.reduce((a,n)=>a+n.pitch,0)/t.notes.length;const ba=file.tracks[best].notes.reduce((a,n)=>a+n.pitch,0)/file.tracks[best].notes.length;if(avg<ba)best=i;});
+    $('trk').value=best;loadTrack(best);
+    $('info').textContent=`${fname}: ${Math.round(60e6/file.tempo)} BPM, ${file.num}/${file.den}`;
+  }catch(e){$('st').textContent='Errore: '+e.message;}
+}
+const readF=f=>{if(!f)return;stop();f.arrayBuffer().then(b=>loadBuf(b,f.name));};
+$('file').addEventListener('change',e=>readF(e.target.files[0]));
+const dr=$('drop');
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();dr.classList.add('on');}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();dr.classList.remove('on');}));
+document.addEventListener('drop',e=>readF(e.dataTransfer.files[0]));
+$('trk').addEventListener('change',e=>loadTrack(+e.target.value));
+['root','scale','style','amount','seed','grid','oct'].forEach(id=>$(id).addEventListener('input',()=>{stop();regen();}));
+$('next').addEventListener('click',()=>{stop();$('seed').value=(+$('seed').value||1)+1;regen();});
+$('detect').addEventListener('click',detect);
+$('playO').addEventListener('click',e=>play(src,e.target));
+$('playV').addEventListener('click',e=>play(out,e.target));
+$('dl').addEventListener('click',()=>{if(!out.length)return;const blob=new Blob([writeMidi(out)],{type:'audio/midi'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${file.name}_var${$('seed').value}_${BV.STYLES[+$('style').value]}.mid`;document.body.appendChild(a);a.click();a.remove();});
+// esempio iniziale
+const ex=[];[[45,0,1],[45,1,.5],[48,1.5,.5],[50,2,1],[52,3,1],[43,4,1],[43,5,.5],[47,5.5,.5],[50,6,1],[52,7,1],[41,8,1],[41,9,.5],[45,9.5,.5],[48,10,1],[47,11,1],[40,12,1.5],[40,13.5,.5],[44,14,1],[47,15,1]].forEach(p=>ex.push({pitch:p[0],start:p[1],dur:p[2],vel:100}));
+file.tracks=[{name:'Esempio',notes:ex}];opt($('trk'),['Esempio (19 note)'],0);src=ex;regen();
+}
+</script>
+</body>
+</html>
